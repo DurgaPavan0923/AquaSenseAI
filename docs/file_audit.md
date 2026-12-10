@@ -44,7 +44,7 @@ Covers every tracked file across the repository, documenting path, purpose, stat
 | `web/batch.html` | Batch CSV screening workspace | fixed | Added drag-and-drop zone, formula injection protection, sortable results table |
 | `web/results.html` | Experimental evaluation tables and diagnostic figures | fixed | Added tabbed interface, accessible diagnostic lightbox modal with focus trap |
 | `web/monitoring.html` | Geographic Monitoring Network map | fixed | Added theme toggle button, centered on Bhubaneswar, Odisha (Kuakhai-Daya basin) |
-| `web/about.html` | Research methodology, academic supervisors, and student team | fixed | Added accessible accordion system, updated author department records to CSE (AI/ML) |
+| `web/about.html` | Research methodology, faculty supervisor & mentor, and student team | fixed | Added accessible accordion system, updated author department records to CSE (AI/ML), added Faculty Mentor |
 | `web/privacy.html` | Academic data privacy and retention policy | fixed | Added theme toggle button to navigation header |
 | `web/terms.html` | Terms of service and screening support limitations | fixed | Added theme toggle button to navigation header |
 | `web/css/style.css` | Production design system stylesheet | fixed | Added dark theme tokens (solid colors, zero gradients), reduced motion query, lightbox and accordion styles |

@@ -56,6 +56,7 @@ AquaSense AI is developed as a final-year Senior Design Project under course **U
 | **Course** | Research Methodology (URP4201) |
 | **Department** | CSE (AI/ML) |
 | **Faculty Supervisor** | Dr. Alok Ku. Pani |
+| **Faculty Mentor** | Mr. Jagseer Singh |
 | **Student Investigators** | Ayusman Das (Registration No: 2341004073) |
 | | Selina Mohanty (Registration No: 2341013299) |
 | | Rajana Durga Pavan Kumar (Registration No: 2341011099) |
@@ -67,42 +68,58 @@ AquaSense AI is developed as a final-year Senior Design Project under course **U
 
 ## 3. System Architecture
 
-The pipeline processes multi-parameter sensor readings through feature engineering, calibrated inference, conformal uncertainty estimation, and counterfactual attribution:
+AquaSense AI separates lightweight serverless runtime inference from offline research training so production deployments remain fast, reproducible, and well below Vercel's serverless bundle ceiling (**136.39 MB** runtime footprint).
 
+```mermaid
+flowchart TB
+    subgraph Client["Presentation Layer (web/)"]
+        direction LR
+        UI1["Single Sample (/analyze.html)"]
+        UI2["Batch CSV (/batch.html)"]
+        UI3["Map & Metrics (/monitoring.html, /results.html)"]
+    end
+
+    subgraph API["Serverless API Gateway (api/index.py)"]
+        direction TB
+        ROUTE["FastAPI Endpoints (/predict, /predict/batch, /explain, /anomaly, /models)"]
+        VAL["Pydantic Input Validation & CSV Formula Sanitizer"]
+        ROUTE --> VAL
+    end
+
+    subgraph Core["Inference & Audit Engine (src/aquasense/)"]
+        direction TB
+        FE["DomainFeatureEngineer (8 -> 13 Features: OSDR, HMHI, pH Dev, Breach Count)"]
+        SC["StandardScaler (Fit on 50% Train Split Only)"]
+        RF["Random Forest (100 Trees) + Platt Sigmoid Calibrator"]
+        ANOM["AnomalyDetector (Physical Bounds & Isolation Forest)"]
+        FE --> SC --> RF
+    end
+
+    subgraph Outputs["Decision-Support Outputs"]
+        direction LR
+        O1["Class Probabilities (Good / Moderate / Polluted)"]
+        O2["Conformal Set (q_hat = 0.0230, Lab-Test Flag)"]
+        O3["Occlusion Attributions (vs. Training Medians)"]
+        O4["Statutory Audit (WHO, BIS IS 10500, US EPA, CPCB)"]
+    end
+
+    UI1 & UI2 & UI3 --> ROUTE
+    VAL --> FE
+    VAL --> ANOM
+    RF --> O1 & O2 & O3
+    ANOM --> O4
+    O1 & O2 & O3 & O4 --> RESP["Unified JSON Response & Printable Report"]
 ```
-[ Water Quality Sample (8 Parameters) ]
-                    |
-                    v
-[ Physical Range & Schema Validation (Pydantic) ]
-                    |
-                    v
-[ Domain Feature Engineering: 8 -> 13 Features ]
-  - Organic Stress Dissolved Oxygen Ratio (OSDR)
-  - Heavy Metal Hazard Index (HMHI)
-  - pH Neutrality Deviation (|pH - 7.0|)
-  - Toxic Threshold Breach Counter
-                    |
-                    v
-[ Standard Scaling (Fitted on Train Split Only) ]
-                    |
-                    v
-[ Random Forest Classifier (100 Estimators) ]
-                    |
-                    v
-[ Platt Scaling Sigmoid Calibration (Cross-Validated) ]
-                    |
-                    v
-+-------------------+--------------------+--------------------+
-|                   |                    |                    |
-v                   v                    v                    v
-[ Class Probabilities ] [ Conformal Prediction Set ] [ Occlusion Explainability ] [ Sensor Anomaly Audit ]
-(P_Good, P_Mod, P_Pol)  (Marginal Coverage >= 90%)   (Parameter Delta Attributions) (Physical / Statutory)
-                    |                    |                    |                    |
-                    +--------------------+--------------------+--------------------+
-                                         |
-                                         v
-                         [ Unified JSON API / Web Workspace ]
-```
+
+### Architectural Layers & Module Responsibilities
+
+| Layer | Module Path | Responsibility |
+| :--- | :--- | :--- |
+| **Presentation Tier** | `web/` | Responsive HTML/CSS/JS workspace with live validation, drag-and-drop CSV batching, Leaflet map, light/dark themes, and WCAG AA accessibility. |
+| **API & Validation Tier** | `api/index.py` | Stateless FastAPI gateway handling routing, physical bound guards, CSV formula sanitization, and low-latency JSON responses. |
+| **Domain Engineering** | `src/aquasense/features.py` | Derives 5 statutory hydrological indicators (`OSDR`, `HMHI`, `pH Deviation`, `Log-HMHI`, `Breach Count`) alongside the 8 raw inputs. |
+| **Calibration & Uncertainty** | `src/aquasense/uncertainty.py` | Applies cross-validated Platt scaling and Least Ambiguous Class (LAC) conformal thresholds for finite-sample coverage control. |
+| **Explainability & Audit** | `src/aquasense/explain.py`, `anomaly.py` | Computes local counterfactual occlusion probability shifts and checks physical/statutory sensor anomalies. |
 
 ---
 
@@ -124,16 +141,14 @@ v                   v                    v                    v
   8. `Arsenic`: Toxic metalloid / human carcinogen (mg/L)
 
 ### 4-Way Statistically Disjoint Partitioning
-To eliminate optimistic bias in probability calibration and inductive conformal quantile derivation, samples are partitioned into four strictly disjoint subsets:
+To eliminate optimistic bias in probability calibration and inductive conformal quantile derivation, the 1,000 audited observations are stratified into four strictly disjoint partitions:
 
-```
-Total Dataset: 1,000 Observations (Stratified Split)
-|
-+--- 1. Base Model Training Split      : 50% (500 samples) -> Fits trees & domain scalers
-+--- 2. Probability Calibration Split  : 15% (150 samples) -> Fits Platt sigmoid scalers
-+--- 3. Conformal Calibration Split    : 15% (150 samples) -> Computes non-conformity quantile (q_hat)
-+--- 4. Independent Holdout Test Split : 20% (200 samples) -> Unbiased evaluation benchmark
-```
+| Partition | Share | Sample Count | Role in Pipeline |
+| :--- | :--- | :--- | :--- |
+| **1. Base Model Training** | 50% | 500 | Fits domain scalers, Isolation Forest reference baselines, and tree ensemble structures |
+| **2. Probability Calibration** | 15% | 150 | Fits Platt scaling sigmoid probability calibrators independently of base training |
+| **3. Conformal Calibration** | 15% | 150 | Derives empirical LAC non-conformity quantile (`q_hat = 0.0230`) under exchangeability |
+| **4. Independent Holdout Test** | 20% | 200 | Unbiased final benchmark for Accuracy, Macro-F1, PR-AUC, Brier Score, and coverage |
 
 Pairwise disjointness is programmatically verified with zero shared identifiers and zero identical feature rows. Preprocessors and standardizers are fitted exclusively on the base training partition.
 

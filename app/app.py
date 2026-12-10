@@ -30,7 +30,7 @@ st.warning("Screening support only. Not a substitute for certified laboratory an
 
 st.title("AquaSense AI: Water Quality Monitoring & Risk Screening")
 st.markdown(
-    "**Course:** URP4201 Research Methodology | **Supervisor:** Dr. Alok Ku. Pani\n\n"
+    "**Course:** URP4201 Research Methodology | **Faculty Supervisor:** Dr. Alok Ku. Pani | **Faculty Mentor:** Mr. Jagseer Singh\n\n"
     "**Authors:** Ayusman Das, Selina Mohanty, Rajana Durga Pavan Kumar, Akanshaa Mohanta"
 )
 
